@@ -267,6 +267,16 @@
   align-self: flex-start !important;
 }
 
+/* 1.3.5: keep WVC attached below Ruliweb's expanding hover progress bar. */
+.web-speed-controller-container.web-speed-inline {
+  transition: margin-top 100ms ease-out, transform 100ms ease-out !important;
+}
+
+/* AAGAG's progress bar grows below the video while its player is hovered. */
+.web-speed-controller-container.web-speed-aagag-hovered {
+  transform: translateY(8px) !important;
+}
+
 
 /* --------------------------------------------------------------------------
    1.3.4 UI isolation: protect WVC layout from host-page generic CSS.

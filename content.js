@@ -1,5 +1,5 @@
 /**
- * 웹(AAGAG) 비디오 컨트롤러 1.3.4
+ * 웹(AAGAG) 비디오 컨트롤러 1.3.5
  *
  * HTML5 video에 재생/배속 컨트롤을 붙인다.
  * 기본 원칙은 '영상 바로 아래 + 영상 너비와 동일한 인라인 바'이다.
@@ -1173,6 +1173,32 @@
     widget.style.setProperty('margin-top', '0', 'important');
     widget.style.setProperty('margin-bottom', '0', 'important');
 
+    // 루리웹 진행 막대는 플레이어 hover 중 높이가 커지면서 video 아래로 돌출된다.
+    // 래퍼의 hover 상태에 맞춰 WVC를 같은 높이만큼 내려 진행 막대 바로 아래에 붙인다.
+    if (state.ruliwebHoverWrapper !== wrapper) {
+      state.ruliwebHoverCleanup?.();
+
+      const updateHoverClearance = () => {
+        const hovered = wrapper.matches(':hover');
+        widget.classList.toggle('web-speed-player-hovered', hovered);
+        widget.style.setProperty('margin-top', hovered ? '8px' : '0', 'important');
+      };
+
+      wrapper.addEventListener('pointerenter', updateHoverClearance);
+      wrapper.addEventListener('pointerleave', updateHoverClearance);
+      state.ruliwebHoverWrapper = wrapper;
+      state.ruliwebHoverCleanup = () => {
+        wrapper.removeEventListener('pointerenter', updateHoverClearance);
+        wrapper.removeEventListener('pointerleave', updateHoverClearance);
+        state.ruliwebHoverWrapper = null;
+        state.ruliwebHoverCleanup = null;
+      };
+    }
+
+    const hovered = wrapper.matches(':hover');
+    widget.classList.toggle('web-speed-player-hovered', hovered);
+    widget.style.setProperty('margin-top', hovered ? '8px' : '0', 'important');
+
     state.mode = 'inline-ruliweb';
     state.debugReason = panel ? 'Ruliweb: before native control panel' : 'Ruliweb: directly after video';
     state.debugShell = wrapper;
@@ -1181,6 +1207,42 @@
     trackedVideos.add(videoEl);
     scheduleDebugRefresh();
     return true;
+  }
+
+  /**
+   * AAGAG 플레이어가 hover 중 진행 막대를 아래로 확장할 때 WVC를 그 아래로 이동시킨다.
+   * 플레이어 셸을 우선 감시하되, 셸을 찾지 못한 경우 video 자체를 사용한다.
+   * @param {HTMLVideoElement} videoEl - 기준 video 요소.
+   * @param {Object} state - video의 WVC 상태.
+   * @returns {void}
+   */
+  function syncAagagHoverClearance(videoEl, state) {
+    const hostname = location.hostname;
+    const isAagag = hostname === 'aagag.com' || hostname.endsWith('.aagag.com');
+    if (!isAagag || !state.widget) return;
+
+    const shell = state.debugShell;
+    const hoverTarget = shell instanceof Element && shell.contains(videoEl) ? shell : videoEl;
+
+    if (state.aagagHoverTarget !== hoverTarget) {
+      state.aagagHoverCleanup?.();
+
+      const updateHoverClearance = () => {
+        state.widget?.classList.toggle('web-speed-aagag-hovered', hoverTarget.matches(':hover'));
+      };
+
+      hoverTarget.addEventListener('pointerenter', updateHoverClearance);
+      hoverTarget.addEventListener('pointerleave', updateHoverClearance);
+      state.aagagHoverTarget = hoverTarget;
+      state.aagagHoverCleanup = () => {
+        hoverTarget.removeEventListener('pointerenter', updateHoverClearance);
+        hoverTarget.removeEventListener('pointerleave', updateHoverClearance);
+        state.aagagHoverTarget = null;
+        state.aagagHoverCleanup = null;
+      };
+    }
+
+    state.widget.classList.toggle('web-speed-aagag-hovered', hoverTarget.matches(':hover'));
   }
 
   /**
@@ -1485,6 +1547,7 @@
     if (!extensionEnabled) {
       if (state?.widget) state.widget.remove();
       if (state) {
+        state.aagagHoverCleanup?.();
         state.hasController = false;
         state.mode = 'disabled';
         state.inlineAnchor = null;
@@ -1519,6 +1582,7 @@
     if (document.fullscreenElement?.contains(videoEl)) {
       state.debugReason = 'fullscreen: document-flow below-video area unavailable';
       attachFallbackController(videoEl, state);
+      syncAagagHoverClearance(videoEl, state);
       return;
     }
 
@@ -1527,15 +1591,20 @@
     if (shouldUseEmbeddedFrameMode(videoEl)) {
       state.debugReason = 'embedded iframe: video reaches iframe bottom';
       attachEmbeddedFrameController(videoEl, state);
+      syncAagagHoverClearance(videoEl, state);
       return;
     }
 
     // 최상위 문서의 지원 대상 사이트에 동일한 배치 알고리즘을 적용한다.
     // 사이트별 DOM 예외를 두면 플레이어 마크업 변경 때마다 유지보수 비용이 커지므로
     // 안전한 문서 흐름 삽입 → 바깥 안전 앵커 → 폴백 순서만 사용한다.
-    if (attachGeneralInlineController(videoEl, state)) return;
+    if (attachGeneralInlineController(videoEl, state)) {
+      syncAagagHoverClearance(videoEl, state);
+      return;
+    }
 
     attachFallbackController(videoEl, state);
+    syncAagagHoverClearance(videoEl, state);
   }
 
   // ---------------------------------------------------------------------------
